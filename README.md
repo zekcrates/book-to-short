@@ -27,9 +27,9 @@ python upload.py --all
 | File | What it does |
 |---|---|
 | `pipeline.py` | Main entry point. Pops from queue, builds videos, manages everything. |
-| `pick_passage.py` | Calls Gemini to extract passages from a book into `shorts/queue.json`. |
-| `make_narration.py` | Generates narration audio + word timestamps (edge-tts or Kokoro). |
-| `make_video.py` | Renders 1080x1920 video with ffmpeg + generates thumbnail. |
+| `passage.py` | Calls Gemini to extract passages from a book into `shorts/queue.json`. |
+| `narrate.py` | Generates narration audio + word timestamps (edge-tts or Kokoro). |
+| `render.py` | Renders 1080x1920 video with ffmpeg + generates thumbnail. |
 | `upload.py` | Uploads finished shorts to YouTube. |
 
 ## Commands
@@ -46,10 +46,10 @@ python pipeline.py --manual --file mypassage.txt --book "MEDITATIONS" --author "
 python pipeline.py --manual --title "On Discipline" --passage "..."
 
 # Extract passages from a new book
-python pick_passage.py books/diogenes.txt --batch 160
+python passage.py books/diogenes.txt --batch 160
 
 # Extract bio-style passages (strips attribution)
-python pick_passage.py books/diogenes.txt --bio
+python passage.py books/diogenes.txt --bio
 
 # Upload one short
 python upload.py shorts/001
@@ -57,23 +57,6 @@ python upload.py shorts/001
 # Upload all pending
 python upload.py --all
 ```
-
-## How it works
-
-1. **Extraction** — `pick_passage.py` splits a book into chunks, sends them to Gemini (free tier), gets back passage JSON (title, passage, hashtags, etc.)
-2. **Queue** — Passages live in `shorts/queue.json`. Pipeline pops from it.
-3. **Build** — For each passage: narrate with edge-tts/Kokoro → render video with ffmpeg → generate thumbnail.
-4. **Upload** — `upload.py` handles YouTube OAuth + upload. On success, removes the passage from queue and deletes the folder.
-
-## Cost
-
-- **Gemini API** — free tier (flash-lite model)
-- **edge-tts** — free Microsoft TTS API
-- **Kokoro** — free local TTS (fallback)
-- **ffmpeg** — free, local
-- **YouTube upload** — free
-
-Total: **$0**
 
 ## Requirements
 
@@ -83,14 +66,4 @@ Total: **$0**
 
 ## Themes
 
-4 built-in themes: `dark`, `paper`, `ink`, `sepia`. Each short gets a random theme. Override with `--theme` on make_video.py/make_thumb.py.
-
-## Queue management
-
-```bash
-# One-off scripts for batch fixes
-python scripts/oneoff/backfill_tags.py    # add hashtags to entries missing them
-python scripts/oneoff/fix_titles.py       # fix title format
-python scripts/oneoff/rewrite_queue.py    # rewrite passages in modern English
-python scripts/oneoff/theme_queue.py      # assign theme colors
-```
+4 built-in themes: `dark`, `paper`, `ink`, `sepia`. Each short gets a random theme. Override with `--theme` on render.py.

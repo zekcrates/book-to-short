@@ -49,7 +49,7 @@ def load_queue():
     try:
         return json.loads(QUEUE.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        fail("shorts/queue.json is corrupted - delete it and re-run pick_passage.py")
+        fail("shorts/queue.json is corrupted - delete it and re-run passage.py")
 
 
 def save_queue(queue):
@@ -92,7 +92,7 @@ def refill_queue():
     book = books[0]
     step(f"queue empty -> extracting from '{book.name}'")
     info("calling Gemini (free tier) - this takes a minute...")
-    result = run([PY, ROOT / "pick_passage.py", str(book), "--batch", "160"],
+    result = run([PY, ROOT / "passage.py", str(book), "--batch", "160"],
                  "passage extraction")
     for line in result.splitlines():
         if line.strip():
@@ -173,8 +173,8 @@ def main():
         info(f"[{i}/{len(picked)}] {entry['title']}")
         try:
             out_dir = build_short(entry)
-            run([PY, ROOT / "make_narration.py", str(out_dir)], "narration")
-            run([PY, ROOT / "make_video.py", str(out_dir)], "video render")
+            run([PY, ROOT / "narrate.py", str(out_dir)], "narration")
+            run([PY, ROOT / "render.py", str(out_dir)], "video render")
             built.append(out_dir)
         except SystemExit:
             save_queue(queue)

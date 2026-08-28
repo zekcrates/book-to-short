@@ -115,7 +115,7 @@ def theme_get(name):
 # ---------------------------------------------------------------------------
 
 if len(sys.argv) < 2:
-    sys.exit("usage: python make_video.py shorts/NNN [--theme dark|paper]")
+    sys.exit("usage: python render.py shorts/NNN [--theme dark|paper]")
 _args = sys.argv[1:]
 _theme_override = None
 if "--theme" in _args:
@@ -135,7 +135,7 @@ if not SHORT_DIR.is_dir():
     sys.exit(f"no such short folder: {SHORT_DIR}")
 for _need in ("script.txt", "narration.mp3", "words.json"):
     if not (SHORT_DIR / _need).exists():
-        hint = " - run make_narration.py first" if _need == "words.json" else ""
+        hint = " - run narrate.py first" if _need == "words.json" else ""
         sys.exit(f"missing {SHORT_DIR / _need}{hint}")
 
 WORDS = json.loads((SHORT_DIR / "words.json").read_text(encoding="utf-8"))
@@ -146,7 +146,7 @@ _paras = [p.split() for p in re.split(r"\n\s*\n", _script.strip())]
 _flat = [w for p in _paras for w in p]
 if len(_flat) != len(WORDS):
     sys.exit(f"script.txt has {len(_flat)} words but narration has {len(WORDS)}.\n"
-             f"    re-run make_narration.py {SHORT_DIR}")
+             f"    re-run narrate.py {SHORT_DIR}")
 
 _split = len(_paras[0]) - 1
 TITLE_HOLD = WORDS[_split]["end"] + 0.5

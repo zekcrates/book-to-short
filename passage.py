@@ -1,8 +1,8 @@
 r"""Populate the passage queue for a book via Gemini.
 
 usage:
-  python pick_passage.py books/meditations.txt --batch 100
-  python pick_passage.py books/meditations.txt --bio
+  python passage.py books/meditations.txt --batch 100
+  python passage.py books/meditations.txt --bio
 """
 import argparse
 import json
