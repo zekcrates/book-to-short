@@ -1,15 +1,118 @@
 r"""Assemble the 1080x1920 short: gradient background + reading-page subtitles + narration.
 
 Structure: title card -> passage pages with word-by-word karaoke sweep -> end card.
+Also generates thumbnail.jpg matching the video theme.
 """
 import json
+import random
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from themes import get as theme_get
+# ---------------------------------------------------------------------------
+# Visual themes
+# ---------------------------------------------------------------------------
+
+DARK = {
+    "bg_top": 0x15151F,
+    "bg_bot": 0x000000,
+    "page_ink": "&H00FFFFFF",
+    "page_dim": "&H00505050",
+    "title_ink": "&H00FFFFFF",
+    "borders": [(44, 44, 992, 1832, 3, 0xFFFFFF, 0.75)],
+    "vignette": True,
+    "fade_color": "black",
+    "thumb_bg_top": (21, 21, 31),
+    "thumb_bg_bot": (0, 0, 0),
+    "thumb_ink": (255, 214, 140),
+    "thumb_glow": (160, 140, 90),
+    "thumb_shadow": (0, 0, 0),
+    "thumb_stars": True,
+    "frame": [(44, 44, 992, 1832, 3)],
+    "frame_rgb": (208, 208, 208),
+}
+
+PAPER = {
+    "bg_top": 0xFEFDF8,
+    "bg_bot": 0xF1EFE7,
+    "page_ink": "&H00000000",
+    "page_dim": "&H00B8BEBE",
+    "title_ink": "&H00000000",
+    "borders": [
+        (30, 30, 1020, 1860, 2, 0x0A0A0A, 1.0),
+        (54, 54, 972, 1812, 6, 0x0A0A0A, 1.0),
+    ],
+    "vignette": False,
+    "fade_color": "white",
+    "thumb_bg_top": (253, 252, 247),
+    "thumb_bg_bot": (241, 239, 231),
+    "thumb_ink": (16, 16, 16),
+    "thumb_glow": (208, 205, 192),
+    "thumb_shadow": (186, 184, 174),
+    "thumb_stars": False,
+    "frame": [
+        (30, 30, 1020, 1860, 2),
+        (54, 54, 972, 1812, 6),
+    ],
+    "frame_rgb": (10, 10, 10),
+}
+
+INK = {
+    "bg_top": 0x111A2E,
+    "bg_bot": 0x060B16,
+    "page_ink": "&H0078C8E8",
+    "page_dim": "&H00846C60",
+    "title_ink": "&H0090D4F0",
+    "borders": [(44, 44, 992, 1832, 3, 0xE8C878, 0.70)],
+    "vignette": True,
+    "fade_color": "black",
+    "thumb_bg_top": (17, 26, 46),
+    "thumb_bg_bot": (6, 11, 22),
+    "thumb_ink": (232, 200, 120),
+    "thumb_glow": (110, 90, 45),
+    "thumb_shadow": (0, 0, 0),
+    "thumb_stars": True,
+    "frame": [(44, 44, 992, 1832, 3)],
+    "frame_rgb": (205, 175, 105),
+}
+
+SEPIA = {
+    "bg_top": 0xF5EBD9,
+    "bg_bot": 0xE9DCC4,
+    "page_ink": "&H001F2E3A",
+    "page_dim": "&H0094ACBA",
+    "title_ink": "&H0014222E",
+    "borders": [
+        (30, 30, 1020, 1860, 2, 0x4A3826, 1.0),
+        (54, 54, 972, 1812, 6, 0x4A3826, 1.0),
+    ],
+    "vignette": False,
+    "fade_color": "0xF5EBD9",
+    "thumb_bg_top": (245, 235, 217),
+    "thumb_bg_bot": (233, 220, 196),
+    "thumb_ink": (58, 46, 31),
+    "thumb_glow": (214, 196, 160),
+    "thumb_shadow": (196, 182, 156),
+    "thumb_stars": False,
+    "frame": [
+        (30, 30, 1020, 1860, 2),
+        (54, 54, 972, 1812, 6),
+    ],
+    "frame_rgb": (74, 56, 38),
+}
+
+THEMES = {"dark": DARK, "paper": PAPER, "ink": INK, "sepia": SEPIA}
+
+
+def theme_get(name):
+    return THEMES.get((name or "").strip().lower(), THEMES["dark"])
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
 
 if len(sys.argv) < 2:
     sys.exit("usage: python make_video.py shorts/NNN [--theme dark|paper]")
@@ -102,6 +205,7 @@ def wrap(text, width_chars):
     return out
 
 
+# --- lay the passage out into rendered lines; None = paragraph gap
 rendered = []
 current, width, lines_since_gap = [], 0, 99
 
@@ -233,3 +337,96 @@ if proc.returncode != 0:
     sys.exit("ffmpeg failed:\n    " + "\n    ".join(tail))
 print(f"video: {SHORT_DIR / 'short.mp4'} ({DURATION:.1f}s, {len(pages)} pages, "
       f"theme: {_theme_name.strip() or 'dark'})")
+
+
+# ---------------------------------------------------------------------------
+# Thumbnail (generated after every video)
+# ---------------------------------------------------------------------------
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    ROOT = Path(__file__).parent
+    THUMB_FONT = ROOT / "fonts" / "PlayfairDisplay.ttf"
+    TW, TH = 1080, 1920
+
+    def thumb_wrap(text, font, max_w, draw):
+        words, out, cur = text.split(), [], ""
+        for w in words:
+            t = f"{cur} {w}".strip()
+            if cur and draw.textlength(t, font=font) > max_w:
+                out.append(cur)
+                cur = w
+            else:
+                cur = t
+        if cur:
+            out.append(cur)
+        return out
+
+    d = SHORT_DIR
+    title_file = d / "title.txt"
+    if title_file.exists():
+        title = title_file.read_text(encoding="utf-8").strip().replace("\n", " ")
+        if title:
+            bg = Image.new("RGB", (TW, TH))
+            for y in range(TH):
+                t = y / TH
+                bg.putpixel((0, y), tuple(int(a + (b - a) * t) for a, b in
+                                          zip(T["thumb_bg_top"], T["thumb_bg_bot"])))
+            bg = bg.resize((TW, TH))
+
+            if T["thumb_stars"]:
+                rng = random.Random(hash(title) & 0xffffffff)
+                stars = Image.new("RGB", (TW, TH), (0, 0, 0))
+                sd = ImageDraw.Draw(stars)
+                for _ in range(140):
+                    x, y = rng.randrange(TW), rng.randrange(TH)
+                    b = rng.randrange(60, 160)
+                    sd.point((x, y), fill=(b, b, min(255, b + 20)))
+                for _ in range(14):
+                    x, y = rng.randrange(TW), rng.randrange(TH)
+                    b = rng.randrange(180, 255)
+                    r = rng.randrange(3, 8)
+                    sd.line((x - r, y, x + r, y), fill=(b, b, b), width=1)
+                    sd.line((x, y - r, x, y + r), fill=(b, b, b), width=1)
+                bg = Image.blend(bg, Image.blend(bg, stars, 0.9), 0.9)
+
+            probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+            size, lines = 200, [title]
+            while size > 40:
+                font = ImageFont.truetype(str(THUMB_FONT), size)
+                lines = thumb_wrap(title, font, TW - 200, probe)
+                if len(lines) <= 5 and all(probe.textlength(l, font=font) <= TW - 200
+                                           for l in lines):
+                    break
+                size -= 8
+            font = ImageFont.truetype(str(THUMB_FONT), size)
+            line_h = int(size * 1.18)
+
+            glow = Image.new("RGB", (TW, TH), (0, 0, 0))
+            gd = ImageDraw.Draw(glow)
+            total_h = line_h * len(lines)
+            y = (TH - total_h) // 2
+            for l in lines:
+                w = probe.textlength(l, font=font)
+                gd.text(((TW - w) / 2, y), l, font=font, fill=T["thumb_glow"])
+                y += line_h
+            glow = glow.filter(ImageFilter.GaussianBlur(18))
+            bg = Image.blend(bg, Image.blend(bg, glow, 0.55), 1.0)
+
+            td = ImageDraw.Draw(bg)
+            y = (TH - total_h) // 2
+            for l in lines:
+                w = probe.textlength(l, font=font)
+                td.text(((TW - w) / 2 + 4, y + 6), l, font=font, fill=T["thumb_shadow"])
+                td.text(((TW - w) / 2, y), l, font=font, fill=T["thumb_ink"])
+                y += line_h
+
+            for x, yy, w2, h2, t2 in T["frame"]:
+                td.rectangle((x, yy, x + w2, yy + h2), outline=T["frame_rgb"], width=t2)
+
+            bg.save(d / "thumbnail.jpg", quality=92)
+            print(f"thumbnail: {d / 'thumbnail.jpg'} ({len(lines)} lines, font {size}px)")
+
+except ImportError:
+    pass  # PIL not installed - skip thumbnail

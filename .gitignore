@@ -1,5 +1,6 @@
 .env
 client_secret.json
+client.json
 token.json
 venv/
 __pycache__/
@@ -10,6 +11,8 @@ books/
 *.mp3
 *.wav
 *.jpg
+idea.txt
+plan.txt
 client.json
 idea.txt
 Microsoft.*

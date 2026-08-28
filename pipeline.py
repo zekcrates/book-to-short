@@ -2,7 +2,8 @@ r"""Build shorts from the passage queue.
 
 usage:
   python pipeline.py --count 3
-  python pipeline.py --count 5 --shuffle
+  python pipeline.py --count 5 --fifo
+  python pipeline.py --manual --file mypassage.txt --book "MEDITATIONS"
 """
 import argparse
 import json
@@ -10,8 +11,6 @@ import random
 import subprocess
 import sys
 from pathlib import Path
-
-from themes import THEMES
 
 ROOT = Path(__file__).parent
 PY = sys.executable
@@ -58,6 +57,34 @@ def save_queue(queue):
                      encoding="utf-8")
 
 
+def add_manual(args):
+    """Add a manually-found passage to the front of the queue."""
+    if args.file:
+        lines = [l.strip() for l in
+                 Path(args.file).read_text(encoding="utf-8").splitlines() if l.strip()]
+        if len(lines) < 2:
+            sys.exit("file needs a title line plus passage text")
+        title, passage = lines[0], " ".join(lines[1:])
+    elif args.title and args.passage:
+        title = args.title
+        passage = " ".join(args.passage.split())
+    else:
+        sys.exit("need --file, or both --title and --passage")
+
+    hook = args.hook or (title[0].lower() + title[1:].rstrip(".") + ".")
+    wc = len(passage.split())
+    if wc < 55:
+        print(f"warning: passage is only {wc} words (~{wc * 0.38:.0f}s) - video will be under 30s")
+
+    entry = {"title": title, "hook": hook, "passage": passage,
+             "endcard_book": args.book or "A CLASSIC PASSAGE",
+             "endcard_author": args.author or "Public Domain"}
+    queue = load_queue()
+    queue.insert(0, entry)
+    save_queue(queue)
+    print(f"queued (position 1 of {len(queue)}): {title}")
+
+
 def refill_queue():
     books = sorted(BOOKS.glob("*.txt"))
     if not books:
@@ -95,7 +122,7 @@ def build_short(entry):
         encoding="utf-8")
     tags = entry.get("hashtags") or []
     (out_dir / "hashtags.txt").write_text(" ".join(t for t in tags if t), encoding="utf-8")
-    theme = random.choice(list(THEMES))
+    theme = random.choice(list({"dark", "paper", "ink", "sepia"}))
     (out_dir / "theme.txt").write_text(theme, encoding="utf-8")
     info(f"theme: {theme}")
     entry["_built"] = out_dir.name
@@ -108,7 +135,19 @@ def main():
     ap.add_argument("--shuffle", action="store_true", default=True,
                     help="pick randomly from queue (default: on)")
     ap.add_argument("--fifo", action="store_true", help="pick in order instead of random")
+    ap.add_argument("--manual", action="store_true",
+                    help="add a manual passage to the queue instead of building")
+    ap.add_argument("--file", help="[--manual] txt file: line 1 = title, rest = passage")
+    ap.add_argument("--title", help="[--manual] passage title")
+    ap.add_argument("--passage", help="[--manual] passage text")
+    ap.add_argument("--book", default="", help="[--manual] end card book line")
+    ap.add_argument("--author", default="", help="[--manual] end card author line")
+    ap.add_argument("--hook", help="[--manual] spoken opening line")
     args = ap.parse_args()
+
+    if args.manual:
+        add_manual(args)
+        return
 
     count = min(args.count, MAX_PER_RUN)
 
@@ -136,7 +175,6 @@ def main():
             out_dir = build_short(entry)
             run([PY, ROOT / "make_narration.py", str(out_dir)], "narration")
             run([PY, ROOT / "make_video.py", str(out_dir)], "video render")
-            run([PY, ROOT / "make_thumb.py", str(out_dir)], "thumbnail")
             built.append(out_dir)
         except SystemExit:
             save_queue(queue)
