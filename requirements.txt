@@ -1,0 +1,13 @@
+# book-to-short — python 3.12
+# note: kokoro drags in heavy transitive deps (torch, spacy, ...) — expect a
+# multi-GB install. If you only ever use edge-tts voices, you can skip kokoro,
+# soundfile and numpy entirely.
+
+edge-tts==7.2.8                      # primary narrator: free api, exact word timings
+kokoro==0.9.4                        # local narrator + offline fallback
+soundfile==0.14.0                    # kokoro wav output
+numpy==2.5.2                         # kokoro audio handling
+
+google-api-python-client==2.199.0    # youtube data api v3 upload
+google-auth==2.56.3
+google-auth-oauthlib==1.4.0
